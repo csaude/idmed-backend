@@ -254,12 +254,20 @@ class PatientVisitController extends RestfulController {
                     }
                     packService.save(item.pack)
                     reduceStock(item.pack, syncStatus)
+                    if(verifyIfNeedToCreateMaintenanceEpisode(item.episode,item.patientVisit.patient)) {
+                        def startStopReasonOther = StartStopReason.findByCode(StartStopReason.OUTRO)
+                        episodeService.createClosureEpisode(item.episode,item.episode.patientServiceIdentifier, ConvertDateUtils.addMinutes(item.pack.pickupDate,2),startStopReasonOther)
+                        def newEpisode = episodeService.createMaintenanceEpisode(item.episode, item.episode.patientServiceIdentifier,item.episode.clinicSector,ConvertDateUtils.addMinutes(item.pack.pickupDate,3))
+                        item.episode = newEpisode
+                    }
                 }
                 existingPatientVisit.vitalSignsScreenings = visit.vitalSignsScreenings
                 existingPatientVisit.ramScreenings = visit.ramScreenings
                 existingPatientVisit.adherenceScreenings = visit.adherenceScreenings
                 existingPatientVisit.tbScreenings = visit.tbScreenings
                 existingPatientVisit.patientVisitDetails = visit.patientVisitDetails
+
+
 
                 visit = existingPatientVisit
 
@@ -342,7 +350,7 @@ class PatientVisitController extends RestfulController {
             result.remove('ramScreenings')
 
         if (pregnancyScreeningsJSON.length() > 0)
-            result.put('pregnancyScreenings', ramScreeningsJSON)
+            result.put('pregnancyScreenings', pregnancyScreeningsJSON)
         else
             result.remove('pregnancyScreenings')
 
