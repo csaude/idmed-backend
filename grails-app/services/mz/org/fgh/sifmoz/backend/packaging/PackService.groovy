@@ -3341,9 +3341,15 @@ ORDER BY tr_code, regimen_scheme;
                   WHEN dt.code = 'DB' THEN 
                       CASE 
                           WHEN  pack2.next_pick_up_date > :endDate AND Date(pack2.pickup_date) < :startDate
-                              THEN 'DB - TRANSPORTE' 
-                          ELSE 'DB' 
-                      END 
+                              THEN 'DB - TRANSPORTE'
+                          ELSE 'DB'
+                      END
+                  WHEN dt.code = 'DA' THEN
+                      CASE
+                          WHEN  pack2.next_pick_up_date > :endDate AND Date(pack2.pickup_date) < :startDate
+                              THEN 'DA - TRANSPORTE'
+                          ELSE 'DA'
+                      END
                 END AS tipodispensa,
                 dm.description as dispenseMode,
                 pack2.pickup_date,
@@ -3464,9 +3470,15 @@ ORDER BY tr_code, regimen_scheme;
                   WHEN dt.code = 'DB' THEN 
                       CASE 
                           WHEN  pack2.next_pick_up_date > :endDate AND Date(pack2.pickup_date) < :startDate
-                              THEN 'DB - TRANSPORTE' 
-                          ELSE 'DB' 
-                      END 
+                              THEN 'DB - TRANSPORTE'
+                          ELSE 'DB'
+                      END
+                  WHEN dt.code = 'DA' THEN
+                      CASE
+                          WHEN  pack2.next_pick_up_date > :endDate AND Date(pack2.pickup_date) < :startDate
+                              THEN 'DA - TRANSPORTE'
+                          ELSE 'DA'
+                      END
                 END AS tipodispensa,
                 dm.description as dispenseMode,
                 pack2.pickup_date,
@@ -3581,9 +3593,15 @@ ORDER BY tr_code, regimen_scheme;
                   WHEN dt.code = 'DB' THEN 
                       CASE 
                           WHEN  pack2.next_pick_up_date > :endDate AND Date(pack2.pickup_date) < :startDate
-                              THEN 'DB - TRANSPORTE' 
-                          ELSE 'DB' 
-                      END 
+                              THEN 'DB - TRANSPORTE'
+                          ELSE 'DB'
+                      END
+                  WHEN dt.code = 'DA' THEN
+                      CASE
+                          WHEN  pack2.next_pick_up_date > :endDate AND Date(pack2.pickup_date) < :startDate
+                              THEN 'DA - TRANSPORTE'
+                          ELSE 'DA'
+                      END
                 END AS tipodispensa,
                 dm.description as dispenseMode,
                 pack2.pickup_date,
