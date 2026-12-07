@@ -254,6 +254,12 @@ class PatientVisitController extends RestfulController {
                     }
                     packService.save(item.pack)
                     reduceStock(item.pack, syncStatus)
+                    if(verifyIfNeedToCreateMaintenanceEpisode(item.episode,item.patientVisit.patient)) {
+                        def startStopReasonOther = StartStopReason.findByCode(StartStopReason.OUTRO)
+                        episodeService.createClosureEpisode(item.episode,item.episode.patientServiceIdentifier, ConvertDateUtils.addMinutes(item.pack.pickupDate,2),startStopReasonOther)
+                        def newEpisode = episodeService.createMaintenanceEpisode(item.episode, item.episode.patientServiceIdentifier,item.episode.clinicSector,ConvertDateUtils.addMinutes(item.pack.pickupDate,3))
+                        item.episode = newEpisode
+                    }
                 }
                 existingPatientVisit.vitalSignsScreenings = visit.vitalSignsScreenings
                 existingPatientVisit.ramScreenings = visit.ramScreenings
