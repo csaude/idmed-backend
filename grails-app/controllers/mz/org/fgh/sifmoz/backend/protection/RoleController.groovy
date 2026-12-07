@@ -13,6 +13,8 @@ import org.apache.commons.lang.StringUtils
 import org.apache.commons.text.CaseUtils
 import org.pac4j.core.context.HttpConstants
 import org.springframework.http.HttpMethod
+import org.springframework.transaction.support.TransactionSynchronizationAdapter
+import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import static org.springframework.http.HttpStatus.CREATED
 import static org.springframework.http.HttpStatus.NOT_FOUND
@@ -47,12 +49,10 @@ class RoleController extends RestfulController {
 
     def sectionMethodActions = [
             "Prescription": [
-                    (HttpMethod.POST): ["add"],
-                    (HttpMethod.POST): ["remove"]
+                    (HttpMethod.POST): ["add", "remove"]
             ],
             "Pack": [
-                    (HttpMethod.POST): ["add"],
-                    (HttpMethod.POST): ["remove"]
+                    (HttpMethod.POST): ["add", "remove"]
             ],
             "PharmaceuticalAttention": [
                     (HttpMethod.POST): ["add"],
@@ -66,8 +66,7 @@ class RoleController extends RestfulController {
             "Episode": [
                     (HttpMethod.POST): ["add"],
                     (HttpMethod.PUT): ["edit"],
-                    (HttpMethod.PATCH): ["edit"],
-                    (HttpMethod.PATCH): ["remove"]
+                    (HttpMethod.PATCH): ["edit", "remove"]
             ],
             "PatientServiceIdentifier": [
                     (HttpMethod.POST): ["add"],
@@ -81,14 +80,12 @@ class RoleController extends RestfulController {
 
             ],
             "Inventory": [
-                    (HttpMethod.POST): ["add"],
-                    (HttpMethod.POST): ["open"],
+                    (HttpMethod.POST): ["add", "open"],
                     (HttpMethod.PUT): ["edit"],
                     (HttpMethod.PATCH): ["edit"]
             ],
             "Distribution": [
-                    (HttpMethod.POST): ["add"],
-                    (HttpMethod.POST): ["open"],
+                    (HttpMethod.POST): ["add", "open"],
                     (HttpMethod.PUT): ["edit"],
                     (HttpMethod.PATCH): ["edit"]
             ]
@@ -107,6 +104,8 @@ class RoleController extends RestfulController {
 
     public static final String stockMenuCode = "03";
     public static final String dashboardMenuCode = "04";
+    public static final String homeMenuCode = "08";
+    public static final String ADMIN_AUTHORITY = "ROLE_ADMIN";
 
     RoleController() {
         super(Role)
@@ -135,40 +134,12 @@ class RoleController extends RestfulController {
 
         try {
 
+            if (role.menus == null) role.menus = new HashSet<>()
+            if (role.uiSections == null) role.uiSections = new HashSet<>()
+            Menu mandatoryMenu = Menu.findByCode(homeMenuCode)
+            if (mandatoryMenu) role.menus.add(mandatoryMenu)
             if (role.active == true) {
-                role.menus.add(Menu.findByCode("08"))
-                for (Menu menu : role.menus) {
-                    List<Class> clazzes = grailsApplication.getArtefacts("Domain")*.clazz
-
-                    for (Class clazz : clazzes) {
-                        if (!java.lang.reflect.Modifier.isAbstract(clazz.getModifiers()) && clazz.newInstance() instanceof BaseEntity) {
-                            List<Menu> menus = clazz.newInstance().hasMenus()
-                            if (menus.contains(menu)) {
-                                //   String name = '%'+clazz.simpleName+'%'
-                                //  String camelSimpleName = CaseUtils.toCamelCase(clazz.simpleName,false)
-                                role.uiSections.forEach { section ->
-                                    saveRequestMaps(role, clazz.simpleName,section)
-                                }
-
-                            }
-                        } else if (clazz.simpleName == 'Role' || clazz.simpleName == 'SecUser' || clazz.simpleName == 'Requestmap') {
-                            List<Menu> menus = clazz.newInstance().hasMenus()
-                            if (menus.contains(menu)) {
-                                //   String name = '%'+clazz.simpleName+'%'
-                                //  String camelSimpleName = CaseUtils.toCamelCase(clazz.simpleName,false)
-                                saveRequestMaps(role, clazz.simpleName,null)
-                            }
-                        }
-                    }
-                    if (menu.code == stockMenuCode || menu.code == dashboardMenuCode) {
-                        Arrays.asList('dashBoard', 'drugStockFile').each { it ->
-                            saveRequestMaps(role, it,null)
-                        }
-                    }
-                }
-                for (UiSection uiSection : role.uiSections) {
-                    saveRequestMapsUiSection(role,uiSection)
-                }
+                grantRequestMaps(role, loadDomainMenus())
             }
             roleService.save(role)
 
@@ -176,89 +147,78 @@ class RoleController extends RestfulController {
             respond role.errors
             return
         }
-        springSecurityService.clearCachedRequestmaps()
+        clearRequestmapCacheAfterCommit()
         respond role, [status: CREATED, view: "show"]
     }
 
     @Transactional
     def update() {
-
-        Role role
         def objectJSON = request.JSON
-        Role updatedRole = objectJSON
-
-        if (objectJSON.id) {
-            role = Role.get(objectJSON.id)
-            if (role == null) {
-                render status: NOT_FOUND
-                return
-            }
-          //  role.properties = objectJSON
-//                role.menus.eachWithIndex {menu, index ->
-//                    menu.id = UUID.fromString(objectJSON.menus[index].id)
-//                }
-
-            Menu mandatoryMenu = Menu.findByCode("08")
-            if (!role.menus.contains(mandatoryMenu)) {
-                role.menus.add(mandatoryMenu)
-            }
-
-            Set<Menu> addedMenus = new HashSet<>(updatedRole.menus)
-            addedMenus.removeAll(role.menus)
-
-            Set<Menu> removedMenus = new HashSet<>(role.menus)
-            removedMenus.removeAll(updatedRole.menus)
-
-
-            Set<UiSection> addedUiSections = new HashSet<>(updatedRole.uiSections)
-            addedUiSections.removeAll(role.uiSections)
-
-            Set<UiSection> removedUiSections = new HashSet<>(role.uiSections)
-            removedUiSections.removeAll(updatedRole.uiSections)
-
-            // Process added menus
-            for (Menu menu : addedMenus) {
-                processMenuAddition(role, menu)
-            }
-
-            // Process added UI sections
-            for (UiSection uiSection : addedUiSections) {
-                saveRequestMapsUiSection(role, uiSection)
-                processMenuAddition(role, uiSection.menu)
-            }
-
-            // Process removed menus
-            for (Menu menu : removedMenus) {
-                processMenuRemoval(role, menu)
-            }
-
-            // Process removed UI sections
-            for (UiSection uiSection : removedUiSections) {
-               removeUiSectionRequestMaps(role, uiSection)
-            }
+        if (!objectJSON?.id) {
+            render status: NOT_FOUND
+            return
         }
-        role.id = objectJSON.id
-        role.description = updatedRole.description
-        role.authority = updatedRole.authority
-        role.active = updatedRole.active
-        role.name = updatedRole.name
-        role.menus = updatedRole.menus
-        role.uiSections = updatedRole.uiSections
-        if (role.hasErrors()) {
+        Role role = Role.get(objectJSON.id as String)
+        if (role == null) {
+            render status: NOT_FOUND
+            return
+        }
+
+        // Load menus and sections from the DB by id. Do not data-bind the JSON into a Role:
+        // binding would copy the nested JSON fields onto persistent Menu/UiSection objects
+        // and link them to a transient Role.
+        Set<Menu> newMenus = loadByIds(Menu, objectJSON.menus)
+        Menu mandatoryMenu = Menu.findByCode(homeMenuCode)
+        if (mandatoryMenu) newMenus.add(mandatoryMenu)
+        Set<UiSection> newUiSections = loadByIds(UiSection, objectJSON.uiSections)
+
+        Set<Menu> removedMenus = new HashSet<>(role.menus ?: [])
+        removedMenus.removeAll(newMenus)
+        Set<UiSection> removedUiSections = new HashSet<>(role.uiSections ?: [])
+        removedUiSections.removeAll(newUiSections)
+
+        role.name = objectJSON.name ?: role.name
+        role.description = objectJSON.description ?: role.description
+        if (objectJSON.containsKey('active') && objectJSON.active != null) role.active = objectJSON.active as boolean
+        // authority is not changed here: the requestmaps hold it as text
+
+        if (role.menus == null) role.menus = new HashSet<>()
+        role.menus.clear()
+        role.menus.addAll(newMenus)
+        if (role.uiSections == null) role.uiSections = new HashSet<>()
+        role.uiSections.clear()
+        role.uiSections.addAll(newUiSections)
+
+        if (!role.validate()) {
             transactionStatus.setRollbackOnly()
             respond role.errors
             return
         }
 
         try {
+            Map<String, List<Menu>> domainMenus = loadDomainMenus()
+
+            // 1. take away what was removed
+            for (Menu menu : removedMenus) {
+                processMenuRemoval(role, menu, domainMenus)
+            }
+            for (UiSection uiSection : removedUiSections) {
+                removeUiSectionRequestMaps(role, uiSection)
+            }
+            // 2. grant everything the role has now (idempotent); this also puts back
+            //    permissions shared with a section or menu that was removed
+            if (role.active) {
+                grantRequestMaps(role, domainMenus)
+            }
 
             roleService.save(role)
         } catch (ValidationException e) {
+            transactionStatus.setRollbackOnly()
             respond role.errors
             return
         }
-
-        respond role, [status: OK, view: "show"]
+        clearRequestmapCacheAfterCommit()
+        render JSONSerializer.setJsonObjectResponse(role) as JSON
     }
 
     @Transactional
@@ -275,67 +235,90 @@ class RoleController extends RestfulController {
 
 
 
-    private void processMenuAddition(Role role, Menu menu) {
-        List<Class> clazzes = grailsApplication.getArtefacts("Domain")*.clazz
-
-        // Process domain class permissions
-        for (Class clazz : clazzes) {
-            try {
-                if (!java.lang.reflect.Modifier.isAbstract(clazz.getModifiers()) &&
-                        clazz.newInstance() instanceof BaseEntity) {
-                    List<Menu> menus = clazz.newInstance().hasMenus()
-                    if (menus.contains(menu)) {
-                        role.uiSections.each { section ->
-                            saveRequestMaps(role, clazz.simpleName, section)
-                        }
-                    }
-                } else if (clazz.simpleName == 'Role' || clazz.simpleName == 'SecUser' || clazz.simpleName == 'Requestmap') {
-                    List<Menu> menus = clazz.newInstance().hasMenus()
-                    if (menus.contains(menu)) {
-                        saveRequestMaps(role, clazz.simpleName, null)
-                    }
-                }
-            } catch (Exception e) {
-                log.error("Error processing domain class ${clazz.name} for menu ${menu.code}: ${e.message}", e)
+    private static <T> Set<T> loadByIds(Class<T> clazz, def jsonList) {
+        Set<T> result = new HashSet<>()
+        jsonList?.each { item ->
+            def id = (item instanceof Map) ? item.id : item
+            if (id) {
+                def entity = clazz.get(id as String)
+                if (entity) result.add(entity)
             }
         }
+        return result
+    }
 
-        // Handle special cases for stock and dashboard menus
-        if (menu.code == stockMenuCode || menu.code == dashboardMenuCode) {
-            Arrays.asList('dashBoard', 'drugStockFile').each { it ->
-                saveRequestMaps(role, it, null)
+    /**
+     * simpleName -> menus of each domain class that takes part in role permissions.
+     * Built once per request (hasMenus() runs a query per class).
+     */
+    private Map<String, List<Menu>> loadDomainMenus() {
+        Map<String, List<Menu>> result = [:]
+        for (Class clazz : grailsApplication.getArtefacts("Domain")*.clazz) {
+            try {
+                if (java.lang.reflect.Modifier.isAbstract(clazz.getModifiers())) continue
+                if (BaseEntity.isAssignableFrom(clazz) ||
+                        clazz.simpleName in ['Role', 'SecUser', 'Requestmap']) {
+                    result[clazz.simpleName] = clazz.newInstance().hasMenus() ?: []
+                }
+            } catch (Exception e) {
+                log.error("Error reading menus of domain class ${clazz.name}: ${e.message}", e)
             }
+        }
+        return result
+    }
+
+    private static boolean isSecurityClass(String simpleName) {
+        return simpleName in ['Role', 'SecUser', 'Requestmap']
+    }
+
+    /**
+     * Grant the role every requestmap its current menus and UI sections give it.
+     * Same rules as save(): for each menu, each of its domain classes is processed
+     * with each of the role's UI sections.
+     */
+    private void grantRequestMaps(Role role, Map<String, List<Menu>> domainMenus) {
+        Collection<UiSection> sections = role.uiSections ?: []
+        for (Menu menu : role.menus) {
+            domainMenus.each { String simpleName, List<Menu> menus ->
+                if (!menus.contains(menu)) return
+                if (isSecurityClass(simpleName)) {
+                    saveRequestMaps(role, simpleName, null)
+                } else {
+                    sections.each { section -> saveRequestMaps(role, simpleName, section) }
+                }
+            }
+            if (menu.code == stockMenuCode || menu.code == dashboardMenuCode) {
+                ['dashBoard', 'drugStockFile'].each { saveRequestMaps(role, it, null) }
+            }
+        }
+        for (UiSection uiSection : sections) {
+            saveRequestMapsUiSection(role, uiSection)
         }
     }
 
-    private void processMenuRemoval(Role role, Menu menu) {
-        List<Class> clazzes = grailsApplication.getArtefacts("Domain")*.clazz
-
-        // Process domain class permissions
-        for (Class clazz : clazzes) {
-            try {
-                if (!java.lang.reflect.Modifier.isAbstract(clazz.getModifiers()) &&
-                        clazz.newInstance() instanceof BaseEntity) {
-                    List<Menu> menus = clazz.newInstance().hasMenus()
-                    if (menus.contains(menu)) {
-                        removeRequestMapsForDomainClass(role, clazz.simpleName)
-                    }
-                } else if (clazz.simpleName == 'Role' || clazz.simpleName == 'SecUser' || clazz.simpleName == 'Requestmap') {
-                    List<Menu> menus = clazz.newInstance().hasMenus()
-                    if (menus.contains(menu)) {
-                        removeRequestMapsForDomainClass(role, clazz.simpleName)
-                    }
-                }
-            } catch (Exception e) {
-                log.error("Error processing domain class ${clazz.name} for menu removal ${menu.code}: ${e.message}", e)
+    private void processMenuRemoval(Role role, Menu menu, Map<String, List<Menu>> domainMenus) {
+        domainMenus.each { String simpleName, List<Menu> menus ->
+            if (menus.contains(menu)) {
+                removeRequestMapsForDomainClass(role, simpleName)
             }
         }
-
         // Handle special cases for stock and dashboard menus
         if (menu.code == stockMenuCode || menu.code == dashboardMenuCode) {
-            Arrays.asList('dashBoard', 'drugStockFile').each { it ->
-                removeRequestMapsForDomainClass(role, it)
-            }
+            ['dashBoard', 'drugStockFile'].each { removeRequestMapsForDomainClass(role, it) }
+        }
+    }
+
+    /** Clear the requestmap cache once the new requestmaps are committed. */
+    private void clearRequestmapCacheAfterCommit() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronizationAdapter() {
+                @Override
+                void afterCommit() {
+                    springSecurityService.clearCachedRequestmaps()
+                }
+            })
+        } else {
+            springSecurityService.clearCachedRequestmaps()
         }
     }
 
@@ -358,44 +341,36 @@ class RoleController extends RestfulController {
  * Remove the role from a requestmap's config attribute
  */
     private void removeRoleFromRequestMap(Requestmap requestMap, Role role) {
-        String configAttribute = requestMap.configAttribute
-
-        // Split by comma to get individual authorities
-        List<String> authorities = configAttribute.split(',').collect { it.trim() }
-
-        // Remove the role's authority
-        authorities.removeAll { it == role.authority }
-
-        if (authorities.isEmpty()) {
-            // If no authorities left, delete the requestmap
-            requestMap.delete(flush: true)
-        } else {
-            // Otherwise update with remaining authorities
-            requestMap.configAttribute = authorities.join(',')
-            requestmapService.save(requestMap)
+        List<String> authorities = requestMap.configAttribute.split(',').collect { it.trim() }
+        if (!authorities.removeAll { it == role.authority }) {
+            return
         }
+        if (authorities.isEmpty()) {
+            // never delete the requestmap: with rejectIfNoRule nobody could reach the URL anymore
+            authorities.add(ADMIN_AUTHORITY)
+        }
+        requestMap.configAttribute = authorities.join(',')
+        requestmapService.save(requestMap)
     }
 
 /**
- * Remove requestmaps related to a UI section for a role
+ * Remove requestmaps related to a UI section for a role. Permissions still given by
+ * another section are put back by grantRequestMaps() afterwards.
  */
     private void removeUiSectionRequestMaps(Role role, UiSection uiSection) {
-        // Remove the role from the UI section's requestmap
         Requestmap requestMap = Requestmap.findByUrlIlike(uiSection.requestMapUrl)
         if (requestMap) {
             removeRoleFromRequestMap(requestMap, role)
         }
 
-        // For each domain class in the section, remove role permissions
         if (sectionMap.containsKey(uiSection.category)) {
             sectionMap[uiSection.category].each { simpleName ->
-                // Only remove for this HTTP method if the section/method/action combination is valid
                 for (HttpMethod method : HTTP_METHODS) {
                     if (method != HttpMethod.GET && isSectionMethodActionValid(uiSection.category, method, uiSection.action)) {
                         def apiUrlPattern = '%/api/' + simpleName + '/**%'
-                        Requestmap requestMap1 = Requestmap.findByUrlIlikeAndHttpMethod(apiUrlPattern, method)
-                        if (requestMap1) {
-                            removeRoleFromRequestMap(requestMap, role)
+                        Requestmap apiRequestMap = Requestmap.findByUrlIlikeAndHttpMethod(apiUrlPattern, method)
+                        if (apiRequestMap) {
+                            removeRoleFromRequestMap(apiRequestMap, role)
                         }
                     }
                 }
@@ -407,7 +382,7 @@ class RoleController extends RestfulController {
         Requestmap requestMap = Requestmap.findByUrlIlike(uiSection.requestMapUrl)
         if (requestMap) {
             String actualConfigAttribute = requestMap.configAttribute
-            if (!actualConfigAttribute.contains(role.authority)) {
+            if (!hasAuthority(actualConfigAttribute, role.authority)) {
                 String newConfigAttribute = role.authority + "," + actualConfigAttribute
                 requestMap.setConfigAttribute(newConfigAttribute)
                 requestmapService.save(requestMap)
@@ -474,12 +449,17 @@ class RoleController extends RestfulController {
                 sectionMap[sectionDescription].contains(simpleName)
     }
 
+// Exact match on the comma separated authorities (avoids ROLE_X matching ROLE_X_Y)
+    private static boolean hasAuthority(String configAttribute, String authority) {
+        return configAttribute != null && configAttribute.split(',')*.trim().contains(authority)
+    }
+
 // Helper method to update the request map for a specific URL and HTTP method
     private void updateRequestMapForMethod(String urlPattern, HttpMethod method, Role role) {
         Requestmap requestMap = Requestmap.findByUrlIlikeAndHttpMethod(urlPattern, method)
         if (requestMap) {
             String currentAuthority = requestMap.configAttribute
-            if (!currentAuthority.contains(role.authority)) {
+            if (!hasAuthority(currentAuthority, role.authority)) {
                 String newAuthority = role.authority + "," + currentAuthority
                 requestMap.setConfigAttribute(newAuthority)
                 requestmapService.save(requestMap)
