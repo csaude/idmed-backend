@@ -267,6 +267,8 @@ class PatientVisitController extends RestfulController {
                 existingPatientVisit.tbScreenings = visit.tbScreenings
                 existingPatientVisit.patientVisitDetails = visit.patientVisitDetails
 
+
+
                 visit = existingPatientVisit
 
             } else {
@@ -348,7 +350,7 @@ class PatientVisitController extends RestfulController {
             result.remove('ramScreenings')
 
         if (pregnancyScreeningsJSON.length() > 0)
-            result.put('pregnancyScreenings', ramScreeningsJSON)
+            result.put('pregnancyScreenings', pregnancyScreeningsJSON)
         else
             result.remove('pregnancyScreenings')
 
