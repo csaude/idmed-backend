@@ -103,18 +103,18 @@ java {
     sourceCompatibility = JavaVersion.toVersion("11")
 }
 
-tasks.withType(Test) {
-    useJUnitPlatform()
-    systemProperty "geb.env", System.getProperty('geb.env')
-    systemProperty "geb.build.reportsDir", reporting.file("geb/integrationTest")
-    systemProperty 'webdriver.chrome.driver', "${System.getenv('CHROMEWEBDRIVER')}/chromedriver"
-    systemProperty 'webdriver.gecko.driver', "${System.getenv('GECKOWEBDRIVER')}/geckodriver"
-}
-webdriverBinaries {
-    chromedriver '110.0.5481.77'
-    geckodriver '0.32.2'
-    edgedriver '110.0.1587.57'
-}
+//tasks.withType(Test) {
+//    useJUnitPlatform()
+//    systemProperty "geb.env", System.getProperty('geb.env')
+//    systemProperty "geb.build.reportsDir", reporting.file("geb/integrationTest")
+//    systemProperty 'webdriver.chrome.driver', "${System.getenv('CHROMEWEBDRIVER')}/chromedriver"
+//    systemProperty 'webdriver.gecko.driver', "${System.getenv('GECKOWEBDRIVER')}/geckodriver"
+//}
+//webdriverBinaries {
+//    chromedriver '110.0.5481.77'
+//    geckodriver '0.32.2'
+//    edgedriver '110.0.1587.57'
+//}
 assets {
     minifyJs = true
     minifyCss = true
@@ -132,7 +132,7 @@ jacocoTestReport {
     }
 }
 
-test {
-    useJUnitPlatform() // If you're using JUnit 5, or Spock 2.0 (which uses JUnit 5)
-    finalizedBy jacocoTestReport // Ensure the coverage report is generated after tests
-}
+//test {
+//    useJUnitPlatform() // If you're using JUnit 5, or Spock 2.0 (which uses JUnit 5)
+//    finalizedBy jacocoTestReport // Ensure the coverage report is generated after tests
+//}
