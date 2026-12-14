@@ -114,10 +114,10 @@ grails:
 dataSource:
   driverClassName: org.postgresql.Driver
   dialect: hibernate.MyPostgreSQLDialect
-  username: '${DB_USER:postgres}'
-  password: '${DB_PASS:postgres}'
-  useraccess: '${BACKEND_USER:iDMEDSYNC}'
-  userpassaccess: '${BACKEND_PASS:iDMED123}'
+  username: '${DB_USER}'
+  password: '${DB_PASS}'
+  useraccess: '${BACKEND_USER}'
+  userpassaccess: '${BACKEND_PASS}'
   pooled: true
   jmxExport: true
 hibernate:
@@ -129,7 +129,7 @@ environments:
   development:
     dataSource:
       dbCreate: update
-      url: jdbc:postgresql://localhost:9876/coalane
+      url: jdbc:postgresql://localhost:9876/idmed
   test:
     dataSource:
       dbCreate: update
